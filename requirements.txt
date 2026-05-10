@@ -3,6 +3,9 @@ uvicorn
 pydantic
 requests
 neo4j
-langchain
-groq
+langchain-groq
+langchain-core
+langchain-neo4j
+langchain-huggingface
+sentence-transformers
 python-dotenv
