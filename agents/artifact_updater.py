@@ -48,31 +48,37 @@ class ArtifactUpdaterAgent:
     def sync_with_clickup(self, ticket_id, risk_report, commit_hash):
         """
         Synchronizes project state:
-        1. Moves main ticket to 'Review'.
-        2. Creates a dedicated 'AI Audit' sub-task with status 'AI NOTES'.
+        1. Moves main ticket to 'Review' (if found).
+        2. Creates a dedicated 'AI Audit' sub-task ONLY if a flag is raised or ticket is missing.
         """
-        if not ticket_id:
-            print("[Agent 3] No Ticket ID provided. Skipping ClickUp sync.")
-            return
+        score = int(risk_report.get('risk_score', 0))
+        is_aligned = (score < 5 and risk_report.get('category', '').lower() == 'aligned')
+        
+        if ticket_id:
+            # 1. Move Main Ticket to "in review"
+            self._update_ticket_status(ticket_id, "in review")
+            print(f"[Agent 3] Main ticket {ticket_id} moved to 'in review'.")
+            
+            if is_aligned:
+                print(f"[Agent 3] Ticket {ticket_id} is aligned (Score: {score}). Skipping AI Audit sub-task creation.")
+                return
+        else:
+            print(f"[Agent 3] No Origin Ticket found for commit {commit_hash}. Generating Orphan AI Audit task.")
 
-        print(f"[Agent 3] Processing AI Audit for Ticket: {ticket_id}...")
-
-        # 1. Move Main Ticket to "In Review"
-        self._update_ticket_status(ticket_id, "In Review")
-        print(f"[Agent 3] Main ticket {ticket_id} moved to 'In Review'.")
+        print(f"[Agent 3] Processing AI Audit (Flag Raised or Orphan Commit)...")
 
         # 2. Generate Audit Content
         human_readable_note = self._generate_audit_note(risk_report, commit_hash)
 
-        # 3. Create the "AI Audit Notes" sub-task
+        # 3. Create the "AI Audit Notes" sub-task (or parentless task if ticket_id is missing)
         self._create_audit_task(ticket_id, risk_report, human_readable_note, commit_hash)
-        print(f"[Agent 3] AI Audit sub-task created in status 'AI Notes'.")
+        print(f"[Agent 3] AI Audit task created in status 'AI Notes'.")
 
     def _create_audit_task(self, parent_ticket_id, risk_report, audit_note, commit_hash):
         """Creates a dedicated ticket/sub-task for the AI Audit results."""
         url = f"{self.clickup_base_url}/list/{self.clickup_list_id}/task"
         
-        task_name = f"AI Audit: {risk_report.get('category')} | {parent_ticket_id}"
+        task_name = f"AI Audit: {risk_report.get('category')} | {parent_ticket_id if parent_ticket_id else 'ORPHAN COMMIT'}"
         
         # Build description with architectural correlation following strict user-requested template
         evidence = ", ".join(risk_report.get('evidence_paths', [])) if risk_report.get('evidence_paths') else "N/A"
@@ -83,15 +89,18 @@ class ArtifactUpdaterAgent:
         payload = {
             "name": task_name,
             "description": description,
-            "parent": parent_ticket_id,
-            "status": "AI Notes" # Matched to your ClickUp exactly
+            "status": "ai notes" # Matched to your ClickUp exactly
         }
+        
+        if parent_ticket_id:
+            payload["parent"] = parent_ticket_id
         
         response = requests.post(url, json=payload, headers=self.headers)
         if response.status_code != 200:
             # Fallback if status name still fails for some reason
-            print(f"[Warning] 'AI Notes' status failed. Retrying with default status...")
-            payload["status"] = "to do"
+            print(f"[Warning] 'ai notes' status failed. Error: {response.text}")
+            print(f"[Warning] Retrying with default status...")
+            payload["status"] = "backlog"
             requests.post(url, json=payload, headers=self.headers)
 
     def _generate_audit_note(self, risk_report, commit_hash):
@@ -166,7 +175,7 @@ class ArtifactUpdaterAgent:
             "name": task_name,
             "description": description,
             "parent": parent_ticket_id, # Links it as a subtask
-            "status": "to do"
+            "status": "backlog"
         }
         
         response = requests.post(url, json=payload, headers=self.headers)

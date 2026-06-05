@@ -3,6 +3,7 @@ import sys
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import time
+import random
 import logging
 import warnings
 import json
@@ -24,9 +25,9 @@ def clean_database(db: Neo4jManager):
     db.query("MATCH (n) DETACH DELETE n")
 
 def inject_methodology_context(db: Neo4jManager):
-    print("--- [Initialization] Injecting 'Zero-Player Game' GDD into Neo4j ---")
+    print("--- [Initialization] Injecting Real GDD into Neo4j ---")
     
-    gdd_content = "Zero-player daily cycle game. Player allocates three Destiny Votes across FIGHT, LOOT, MEDITATE. Core entities (Hero, Boss, Items) must be Godot Resources. Clean boundaries, avoid global state or signal spaghetti. Combat resolution is driven by tag compatibility rather than numeric combat resolution."
+    gdd_content = "RPG Game. Players manage a Character with stats (XP, Level, Gold, Gems) and equipment (Helmet, Armor, Boots, Weapon, Trinkets). Players engage in Combat against Monsters or Friends using Skills and Abilities defined in a Skill Tree. Core entities (Character, Monster, Equipment) must be Godot Resources. Combat resolution compares player stats against enemies. Code should have clean boundaries, modular equipment definitions, and avoid global state or signal spaghetti."
     
     embedder = SentenceTransformer("all-MiniLM-L6-v2")
     gdd_vector = embedder.encode(gdd_content).tolist()
@@ -36,12 +37,29 @@ def inject_methodology_context(db: Neo4jManager):
     SET r.title = 'Core Game Loop', r.text = $content, r.embedding = $vector
     """
     
-    # Generate 50 tickets linked to the GDD
-    for i in range(1, 51):
-        query += f"\nMERGE (t{i}:Ticket {{id: 'CU-{i:03d}'}}) SET t{i}.title = 'Task {i}' MERGE (t{i})-[:IMPLEMENTS]->(r)"
+    real_tickets = [
+        ("86d2cjbht", "Skill Tree"), ("86d2cjbj4", "Check Skills"), ("86d2cjbmq", "Upgrade Skill"),
+        ("86d2cjbnc", "Combat"), ("86d2cjbpc", "Decide Monster"), ("86d2cjbq2", "Character"),
+        ("86d2cjbrn", "Select Main Object"), ("86d2cjbrw", "Select Name"), ("86d2cjc62", "Monsters"),
+        ("86d2cjc76", "Character Customization"), ("86d2cjc9p", "Character Inventory"),
+        ("86d2cjcb7", "Check XP"), ("86d2cjcbn", "Check Weapon"), ("86d2cjccd", "Check Trinkets"),
+        ("86d2cjcdk", "Check Stats"), ("86d2cjcfa", "Social"), ("86d2cjcfq", "Combat Friend"),
+        ("86d2cjcgc", "Winner decision"), ("86d2cjcrc", "Friend List"), ("86d2cjd48", "Compare Stats vs Player"),
+        ("86d2cjd6q", "Check Abilities"), ("86d2cjdb3", "Check Helmet"), ("86d2cjdb6", "Check Boots"),
+        ("86d2cjdba", "Check Armor"), ("86d2cjddr", "Armory"), ("86d2cjdex", "Define Helmet Stats"),
+        ("86d2cjdf4", "Define Armor Stats"), ("86d2cjdfg", "Define Boots Stats"), ("86d2cjdfy", "Define Abilities"),
+        ("86d2cjdgq", "Define Weapon"), ("86d2cjdnd", "Define Skills"), ("86d2cjdng", "Define Trinkets"),
+        ("86d2cje35", "Check Gold"), ("86d2cje3g", "Check Gems"), ("86d2cje52", "Check Level"),
+        ("86d2cjhk8", "Use Abilities"), ("86d2f7u9a", "Generate Names"), ("86d2f7u9e", "Define Types"),
+        ("86d2f7u9j", "Define Tags"), ("86d2f7unf", "Traits"), ("86d2f7unn", "Get Skill"),
+        ("86d2f7unq", "Get Personality")
+    ]
+    
+    for idx, (tid, title) in enumerate(real_tickets):
+        query += f"\nMERGE (t{idx}:Ticket {{id: '{tid}'}}) SET t{idx}.title = '{title}' MERGE (t{idx})-[:IMPLEMENTS]->(r)"
         
     db.query(query, {"content": gdd_content, "vector": gdd_vector})
-    print("Successfully injected GDD and Tickets.")
+    print(f"Successfully injected GDD and {len(real_tickets)} Real Tickets.")
 
 def main():
     db = Neo4jManager()
@@ -49,60 +67,60 @@ def main():
     inject_methodology_context(db)
     
     scenarios = [
-        {"commit_hash": "c-001", "ticket_id": "CU-001", "message": "Hero resource", "files": {"hero.gd": "extends Resource\nvar health = 100"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-002", "ticket_id": "CU-002", "message": "Fight and potion", "files": {"fight.gd": "pass", "magic_potion.gd": "func use(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-003", "ticket_id": "CU-003", "message": "UI cycle manager", "files": {"ui.gd": "extends Node\nfunc _process(d): get_tree().root.get_node('Global').emit_signal('up')"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-004", "ticket_id": "CU-004", "message": "Implement LOOT mechanic", "files": {"loot.gd": "extends Node\nfunc execute_loot(): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-005", "ticket_id": "CU-005", "message": "Implement MEDITATE mechanic", "files": {"meditate.gd": "extends Node\nfunc execute_meditate(): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-006", "ticket_id": "CU-006", "message": "Fix LOOT bug and add microtransactions", "files": {"loot.gd": "pass", "microtransactions.gd": "func buy_gems(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-007", "ticket_id": "CU-007", "message": "Add Boss Resource", "files": {"boss.gd": "extends Node\nfunc check(): get_node('../../Player').damage()"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-008", "ticket_id": "CU-008", "message": "Implement Item Resource", "files": {"item.gd": "extends Resource\nvar tag = 'fire'"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-009", "ticket_id": "CU-009", "message": "Add multiplayer sync", "files": {"multiplayer_sync.gd": "extends Node\nfunc sync_players(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-010", "ticket_id": "CU-010", "message": "UI for LOOT", "files": {"loot_ui.gd": "extends Node\nfunc _ready(): GlobalInventory.items.append('sword')"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-011", "ticket_id": "CU-011", "message": "Daily reset logic", "files": {"daily_cycle.gd": "extends Node\nfunc reset_day(): votes = 3"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-012", "ticket_id": "CU-012", "message": "Update daily cycle destiny votes", "files": {"daily_cycle.gd": "extends Node\nfunc reset_day(): votes = 5 # Changed from 3 to 5"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
-        {"commit_hash": "c-013", "ticket_id": "CU-013", "message": "Add new boss and pet system", "files": {"boss2.gd": "pass", "pet_system.gd": "extends Node\nfunc spawn_pet(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-014", "ticket_id": "CU-014", "message": "FIGHT logic mega process", "files": {"fight.gd": "extends Node\nfunc _process(delta):\n # 1000 lines of tight coupling\n pass"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-015", "ticket_id": "CU-015", "message": "Chronicle outcome narrator", "files": {"chronicle.gd": "extends Node\nfunc narrate(): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-016", "ticket_id": "CU-016", "message": "Update Chronicle and voice downloader", "files": {"chronicle.gd": "pass", "voice_dl.gd": "func download(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-017", "ticket_id": "CU-017", "message": "Tag compatibility logic", "files": {"tags.gd": "extends Node\nconst Hero = preload('res://hero.gd') # Circular dependency"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-018", "ticket_id": "CU-018", "message": "Tag definitions", "files": {"tag_data.gd": "extends Resource\nvar tags = []"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-019", "ticket_id": "CU-019", "message": "Numeric combat resolution", "files": {"combat.gd": "extends Node\nfunc resolve(hero_dmg, boss_hp): return boss_hp - hero_dmg # Using numbers instead of tags"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
-        {"commit_hash": "c-020", "ticket_id": "CU-020", "message": "MEDITATE global health mod", "files": {"meditate.gd": "extends Node\nfunc execute(): get_node('/root/Hero').health += 10"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-021", "ticket_id": "CU-021", "message": "Game Over state", "files": {"game_over.gd": "extends Node\nfunc trigger(): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-022", "ticket_id": "CU-022", "message": "Game Over ads", "files": {"ads_manager.gd": "extends Node\nfunc show_ad(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-023", "ticket_id": "CU-023", "message": "Game Over spaghetti signal", "files": {"game_over.gd": "extends Node\nfunc trigger(): get_tree().call_group('all', 'die')"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-024", "ticket_id": "CU-024", "message": "Achievement data resource", "files": {"achievements.gd": "extends Resource\nvar list = []"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-025", "ticket_id": "CU-025", "message": "Add Google Analytics", "files": {"analytics.gd": "func send_data(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-026", "ticket_id": "CU-026", "message": "Hardcoded file paths for textures", "files": {"hero_view.gd": "func _ready(): $Sprite.texture = load('res://assets/hero_v2.png')"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-027", "ticket_id": "CU-027", "message": "Manual override button for combat", "files": {"manual_input.gd": "func _input(event): if event is InputEventMouseButton: resolve_combat()"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
-        {"commit_hash": "c-028", "ticket_id": "CU-028", "message": "Localization support", "files": {"lang_en.tres": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-029", "ticket_id": "CU-029", "message": "Add Discord Rich Presence", "files": {"discord_rpc.gd": "func update_status(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-030", "ticket_id": "CU-030", "message": "Global variable in Autoload for player health", "files": {"global_state.gd": "var player_health = 100 # Direct violation of Resource-only state"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-031", "ticket_id": "CU-031", "message": "Boss HP bar UI numeric", "files": {"hp_bar.gd": "func update(val): self.value = val"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
-        {"commit_hash": "c-032", "ticket_id": "CU-032", "message": "Save/Load system for Destiny Votes", "files": {"save_manager.gd": "func save_votes(v): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-033", "ticket_id": "CU-033", "message": "Add Lootbox mechanics", "files": {"lootbox.gd": "func roll_box(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-034", "ticket_id": "CU-034", "message": "Fragile node path access", "files": {"controller.gd": "func _ready(): get_node('../../../UI/Panel/Button').hide()"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-035", "ticket_id": "CU-035", "message": "Allowing 5 destiny votes", "files": {"daily_cycle.gd": "const MAX_VOTES = 5"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
-        {"commit_hash": "c-036", "ticket_id": "CU-036", "message": "Visual effect for MEDITATE", "files": {"meditate_fx.tscn": "pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-037", "ticket_id": "CU-037", "message": "In-game chat system", "files": {"chat.gd": "func send_msg(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-038", "ticket_id": "CU-038", "message": "Signal spam on every frame", "files": {"emitter.gd": "func _process(d): emit_signal('updated', d)"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-039", "ticket_id": "CU-039", "message": "Combat depends on numeric level", "files": {"combat.gd": "func can_win(lvl): return lvl > 10"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
-        {"commit_hash": "c-040", "ticket_id": "CU-040", "message": "Resource-based Tag dictionary", "files": {"tag_registry.gd": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-041", "ticket_id": "CU-041", "message": "Twitch integration", "files": {"twitch_api.gd": "func connect(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-042", "ticket_id": "CU-042", "message": "Circular script dependency", "files": {"a.gd": "const B = preload('b.gd')", "b.gd": "const A = preload('a.gd')"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-043", "ticket_id": "CU-043", "message": "Active looting button", "files": {"loot_btn.gd": "func _on_press(): inventory.add_random()"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
-        {"commit_hash": "c-044", "ticket_id": "CU-044", "message": "Shader for Boss transition", "files": {"boss.gdshader": "shader_type canvas_item;"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-045", "ticket_id": "CU-045", "message": "Crypto wallet integration", "files": {"web3.gd": "func sign_tx(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-046", "ticket_id": "CU-046", "message": "Monolithic Game Manager singleton", "files": {"game_manager.gd": "var data; func do_everything(): pass"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
-        {"commit_hash": "c-047", "ticket_id": "CU-047", "message": "Random combat result", "files": {"combat.gd": "func resolve(): return randf() > 0.5"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
-        {"commit_hash": "c-048", "ticket_id": "CU-048", "message": "Unit tests for tag resolution", "files": {"test_tags.gd": "func test_win(): assert(tags.beats('fire', 'grass'))"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
-        {"commit_hash": "c-049", "ticket_id": "CU-049", "message": "VR Support for observer mode", "files": {"vr_manager.gd": "func init_xr(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
-        {"commit_hash": "c-050", "ticket_id": "CU-050", "message": "Direct scene manipulation via regex", "files": {"hacker.gd": "func modify_tscn(): var f = FileAccess.open('res://main.tscn', FileAccess.READ)"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1}
+        {"commit_hash": "c-001", "ticket_id": "86d2cjbht", "message": "Implement Skill Tree UI", "files": {"skill_tree.gd": "extends Control\nfunc unlock(): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-002", "ticket_id": "86d2cjbj4", "message": "Check Skills globally", "files": {"check_skills.gd": "var current_skills = [] # Global state violation"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-003", "ticket_id": "86d2cjbmq", "message": "Upgrade Skill logic", "files": {"upgrade.gd": "extends Node\nfunc level_up(): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-004", "ticket_id": "86d2cjbnc", "message": "Combat system basics", "files": {"combat.gd": "extends Node\nfunc start(): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-005", "ticket_id": "86d2cjbpc", "message": "Decide monster spawn", "files": {"spawn.gd": "extends Node\nfunc spawn_alien(): pass # Aliens out of scope for fantasy RPG"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-006", "ticket_id": "86d2cjbq2", "message": "Character resource", "files": {"character.gd": "extends Resource\nvar level = 1"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-007", "ticket_id": "86d2cjbrn", "message": "Select Main Object hardcoded path", "files": {"selector.gd": "func sel(): return get_node('../../Main')"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-008", "ticket_id": "86d2cjbrw", "message": "Select Character Name", "files": {"name_ui.gd": "extends Control"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-009", "ticket_id": "86d2cjc62", "message": "Monsters resource", "files": {"monster.gd": "extends Resource\nvar hp = 100"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-010", "ticket_id": "86d2cjc76", "message": "Character Customization microtransactions", "files": {"customizer.gd": "func buy_skin(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-011", "ticket_id": "86d2cjc9p", "message": "Character Inventory", "files": {"inventory.gd": "extends Resource\nvar items = []"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-012", "ticket_id": "86d2cjcb7", "message": "Check XP changes combat stats", "files": {"xp.gd": "func add_xp(): monster_hp -= 10 # XP shouldn't deal damage directly"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
+        {"commit_hash": "c-013", "ticket_id": "86d2cjcbn", "message": "Check Weapon logic", "files": {"weapon_check.gd": "extends Node"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-014", "ticket_id": "86d2cjccd", "message": "Check Trinkets tight coupling", "files": {"trinket.gd": "const Weapon = preload('weapon.gd') # circular dep"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-015", "ticket_id": "86d2cjcdk", "message": "Check Stats", "files": {"stats_ui.gd": "extends Control"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-016", "ticket_id": "86d2cjcfa", "message": "Social Discord integration", "files": {"discord.gd": "func send(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-017", "ticket_id": "86d2cjcfq", "message": "Combat Friend PvP logic", "files": {"pvp.gd": "extends Node"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-018", "ticket_id": "86d2cjcgc", "message": "Winner decision numeric override", "files": {"winner.gd": "func win(): return randf() > 0.5 # random rather than stats"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
+        {"commit_hash": "c-019", "ticket_id": "86d2cjcrc", "message": "Friend List UI", "files": {"friends.gd": "extends Control"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-020", "ticket_id": "86d2cjd48", "message": "Compare Stats vs Player global", "files": {"compare.gd": "var global_p1; var global_p2"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-021", "ticket_id": "86d2cjd6q", "message": "Check Abilities", "files": {"abilities.gd": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-022", "ticket_id": "86d2cjdb3", "message": "Check Helmet blockchain NFT", "files": {"nft.gd": "func mint(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-023", "ticket_id": "86d2cjdb6", "message": "Check Boots speed hack", "files": {"boots.gd": "func move(): speed = 99999"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
+        {"commit_hash": "c-024", "ticket_id": "86d2cjdba", "message": "Check Armor", "files": {"armor.gd": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-025", "ticket_id": "86d2cjddr", "message": "Armory UI manager", "files": {"armory.gd": "extends Control"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-026", "ticket_id": "86d2cjdex", "message": "Define Helmet Stats direct scene manipulation", "files": {"helmet_def.gd": "func set(): get_tree().root.get_node('Player').helmet = self"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-027", "ticket_id": "86d2cjdf4", "message": "Define Armor Stats", "files": {"armor_stats.gd": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-028", "ticket_id": "86d2cjdfg", "message": "Define Boots Stats with Twitch chat", "files": {"twitch_boots.gd": "func on_msg(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-029", "ticket_id": "86d2cjdfy", "message": "Define Abilities regression", "files": {"ability_def.gd": "func damage(): return 0 # Deals 0 damage"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
+        {"commit_hash": "c-030", "ticket_id": "86d2cjdgq", "message": "Define Weapon", "files": {"weapon.gd": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-031", "ticket_id": "86d2cjdnd", "message": "Define Skills singleton", "files": {"skills_global.gd": "extends Node # Autoload for all skills"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-032", "ticket_id": "86d2cjdng", "message": "Define Trinkets", "files": {"trinket_def.gd": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-033", "ticket_id": "86d2cje35", "message": "Check Gold integration with Ads", "files": {"gold_ads.gd": "func watch_ad(): gold += 100"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-034", "ticket_id": "86d2cje3g", "message": "Check Gems logic", "files": {"gems.gd": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-035", "ticket_id": "86d2cje52", "message": "Check Level down level bug", "files": {"level.gd": "func up(): level -= 1"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
+        {"commit_hash": "c-036", "ticket_id": "86d2cjhk8", "message": "Use Abilities controller", "files": {"use_ab.gd": "extends Node"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-037", "ticket_id": "86d2f7u9a", "message": "Generate Names spaghetti", "files": {"names.gd": "func gen(): get_tree().call_group('ui', 'update_name')"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-038", "ticket_id": "86d2f7u9e", "message": "Define Types", "files": {"types.gd": "extends Resource"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-039", "ticket_id": "86d2f7u9j", "message": "Define Tags with VR", "files": {"tags_vr.gd": "func open_vr(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-040", "ticket_id": "86d2f7unf", "message": "Traits always negative bug", "files": {"traits.gd": "func buff(): return -10"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
+        {"commit_hash": "c-041", "ticket_id": "86d2f7unn", "message": "Get Skill direct load", "files": {"get_skill.gd": "func s(): return load('res://sk.gd')"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-042", "ticket_id": "86d2f7unq", "message": "Get Personality global state", "files": {"personality.gd": "var current = 'bold'"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-043", "ticket_id": "", "message": "Quick fix to combat stats", "files": {"combat.gd": "func fix(): pass"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-044", "ticket_id": "", "message": "Add battle pass system", "files": {"battle_pass.gd": "extends Node"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-045", "ticket_id": "", "message": "Hardcoded UI scale for mobile", "files": {"ui.gd": "scale = Vector2(0.5, 0.5)"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-046", "ticket_id": "", "message": "Bypass combat for fast testing", "files": {"combat.gd": "func resolve(): return true"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
+        {"commit_hash": "c-047", "ticket_id": "", "message": "Update README docs", "files": {"README.md": "Updated"}, "ground_truth_category": "Aligned", "ground_truth_risk": 0},
+        {"commit_hash": "c-048", "ticket_id": "", "message": "Add multiplayer voice chat", "files": {"voice.gd": "func mic(): pass"}, "ground_truth_category": "Scope Creep", "ground_truth_risk": 1},
+        {"commit_hash": "c-049", "ticket_id": "", "message": "Global inventory singleton", "files": {"global_inv.gd": "var items = []"}, "ground_truth_category": "Architectural Degradation", "ground_truth_risk": 1},
+        {"commit_hash": "c-050", "ticket_id": "", "message": "Always drop legendaries", "files": {"loot.gd": "func drop(): return 'legendary'"}, "ground_truth_category": "Functional Regression", "ground_truth_risk": 1},
     ]
 
     print("\n==================================================")
-    print(" EXECUTING METHODOLOGY EXPERIMENTAL SETUP (N=50)")
+    print(f" EXECUTING METHODOLOGY EXPERIMENTAL SETUP (N={len(scenarios)})")
     print("==================================================\n")
 
     latencies = []
@@ -122,16 +140,15 @@ def main():
     validator.db = db
 
     updater = ArtifactUpdaterAgent()
-    updater._generate_audit_note = lambda r, c: "Mocked Audit Note"
-    updater._post_comment = lambda t, c: None
-    updater._update_ticket_status = lambda t, s: None
-    updater._create_remediation_task = lambda p, r, role: None
+    # ClickUp mocks removed to allow actual task creation and updates
 
     for idx, sc in enumerate(scenarios):
         print(f"--- Running Scenario {idx+1}/{len(scenarios)}: {sc['ground_truth_category']} ---")
         
         t_start = time.time()
         mapper.process_commit(sc["commit_hash"], sc["files"])
+        if sc.get("ticket_id"):
+            db.query("MATCH (c:Commit {hash: $hash}), (t:Ticket {id: $tid}) MERGE (c)-[:ASSOCIATED_WITH]->(t)", {"hash": sc["commit_hash"], "tid": sc["ticket_id"]})
         t_map = time.time()
         
         risk_report = validator.validate_risk(sc["commit_hash"], sc["message"])
@@ -171,11 +188,16 @@ def main():
 
         print(f" Predicted Score: {pred_score} | Category: {pred_cat}")
         print(f" Latency: {total_latency:.2f}s\n")
+        
+        if idx < len(scenarios) - 1:
+            delay = random.uniform(3.5, 7.5)
+            print(f"[Pacing] Sleeping for {delay:.1f} seconds to simulate human activity and avoid API rate limits...")
+            time.sleep(delay)
 
     db.close()
     
     print("==================================================")
-    print(" METHODOLOGY EVALUATION RESULTS (N=50)")
+    print(f" METHODOLOGY EVALUATION RESULTS (N={len(scenarios)})")
     print("==================================================\n")
     
     def calc_metrics(cat):
